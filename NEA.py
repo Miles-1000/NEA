@@ -6,6 +6,9 @@ from PySide6.QtGui import *
 from datetime import datetime, timedelta, date
 from trading_ig import IGService
 from trading_ig.config import config
+import pprint
+import threading
+import time
 
 class Display(QMainWindow):
     def __init__(self):
@@ -132,15 +135,17 @@ class Display(QMainWindow):
 
 
     def populateChart(self, priceData):
+        print("Analysis result: " + str(self.analysePrice(priceData)))
+
         self.candlestickChart.clear()
         
-        dfAsk = priceData['prices']['ask']
+        askPrices = priceData['prices']['ask']
 
         minPrice = float('inf')
         maxPrice = float('-inf')
 
         # Iterate through database rows
-        for time, price in dfAsk.iterrows():
+        for time, price in askPrices.iterrows():
             # Create new candlestick
             candleStick = QCandlestickSet(
                 open = price["Open"],
@@ -169,6 +174,59 @@ class Display(QMainWindow):
         self.yAxis.setRange(minPrice - yPadding, maxPrice + yPadding)
         self.yAxis.applyNiceNumbers()
 
+    def buySP500(self, ig_service, size):
+        resp = ig_service.create_open_position(
+            currency_code='GBP',            # Currency being spent
+            direction='BUY',                # BUY or SELL
+            epic="IX.D.SPTRD.DAILY.IP",     # Epic for the S&P 500
+            order_type='MARKET',            # MARKET (immediate) or other types (LIMIT, etc.)
+            expiry='DFB',                   # expiry; 'DFB' is usually for daily-fund / standard indices — check market docs
+            force_open='false',             # whether to force open an additional position
+            guaranteed_stop='false',        # if you want a guaranteed stop (costs extra)
+            size=size,                       # position size (units/lots) — check market details for meaning of '1.0'
+            level=None,
+            limit_distance=None,
+            limit_level=None,
+            quote_id=None,
+            stop_level=None,
+            stop_distance=None,
+            trailing_stop=None,
+            trailing_stop_increment=None
+        )
+    
+        return resp
+    
+    def analysePrice(self, priceData):
+        # Fetches ask prices
+        askPrices = priceData['prices']['ask']
+
+        # Stores first and last price data
+        firstPrice = askPrices.iloc[0]["Close"]
+        lastPrice = askPrices.iloc[-1]["Close"]
+
+        # Returns the boolean logic comparison, True if increasing or False if decreasing
+        return lastPrice > firstPrice
+
+    def buying_loop(self):
+        # Get the current date/time and replace the time with the desired runtime
+        now = datetime.now()
+        next_run = now.replace(hour=18, minute=50)
+
+        # This loop should continue until the program is closed
+        while True:
+            now = datetime.now()
+            # If the run is passed, set the next run to a day later
+            if next_run <= now:
+                next_run += timedelta(days=1)
+
+            sleep_time = (next_run-now).total_seconds()
+            time.sleep(sleep_time)
+
+
+            print("Bought S&P 500")
+
+
+
     @Slot()
     def changeDate(self, sign):
         self.startDate += timedelta(days=1) * sign
@@ -186,9 +244,21 @@ class Display(QMainWindow):
         else:
             self.candlestickChart.clear()
 
+        
 if __name__ == "__main__":
+    # Create instance of the main class
     app = QApplication(sys.argv)
     widget = Display()
+
+    # Start stock-buying thread
+    t = threading.Thread(target=widget.buying_loop, daemon=True)
+    t.start()
+
+    # Handle display of widget 
     widget.resize(800, 600)
     widget.show()
+
+    # Handle closing the application
     sys.exit(app.exec())
+
+    
