@@ -9,6 +9,7 @@ from trading_ig.config import config
 import pprint
 import threading
 import time
+from apscheduler.schedulers.background import BackgroundScheduler # type: ignore
 
 class Display(QMainWindow):
     def __init__(self):
@@ -208,23 +209,35 @@ class Display(QMainWindow):
         return lastPrice > firstPrice
 
     def buying_loop(self):
-        # Get the current date/time and replace the time with the desired runtime
-        now = datetime.now()
-        next_run = now.replace(hour=18, minute=50)
+        # Open trades.txt, allowing appending and reading of file
+        trades_txt_read = open("./trades.txt", "r")
+        trades_txt_append = open("./trades.txt", "a")
 
-        # This loop should continue until the program is closed
-        while True:
-            now = datetime.now()
-            # If the run is passed, set the next run to a day later
-            if next_run <= now:
-                next_run += timedelta(days=1)
+        # Get timestamp of last trade and current timestamp
+        list_of_trades = trades_txt_read.readlines()
 
-            sleep_time = (next_run-now).total_seconds()
-            time.sleep(sleep_time)
+        print(list_of_trades)
 
+        # Initialise last trade
+        last_trade = 0
+
+        # If there is data in the trades.txt file, fetch the previous trade's timestamp
+        if len(list_of_trades) > 0:
+            last_trade = float(list_of_trades[-1])
+
+        now = datetime.timestamp(datetime.now())
+        print(last_trade)
+        # Only execute trade if last trade more than half a day ago
+        if (now - last_trade) > timedelta(hours=12).seconds:
+            # Append current timestamp to file
+            trades_txt_append.write("\n" + str(now))
 
             print("Bought S&P 500")
+        else:
+            print("Couldn't buy - too recent")
 
+        trades_txt_read.close()
+        trades_txt_append.close()
 
 
     @Slot()
@@ -244,21 +257,20 @@ class Display(QMainWindow):
         else:
             self.candlestickChart.clear()
 
-        
 if __name__ == "__main__":
     # Create instance of the main class
     app = QApplication(sys.argv)
     widget = Display()
 
-    # Start stock-buying thread
-    t = threading.Thread(target=widget.buying_loop, daemon=True)
-    t.start()
+    # Schedule buying loop
+    scheduler = BackgroundScheduler()
+    scheduler.add_job(widget.buying_loop, 'cron', hour=12, minute=56)
+    scheduler.start()
 
     # Handle display of widget 
     widget.resize(800, 600)
-    widget.show()
+    widget.show() 
 
     # Handle closing the application
     sys.exit(app.exec())
 
-    
