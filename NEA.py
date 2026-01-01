@@ -6,6 +6,7 @@ from PySide6.QtGui import *
 from datetime import datetime, timedelta, date
 from trading_ig import IGService
 from trading_ig.config import config
+import open_trades
 import pprint
 import threading
 import time
@@ -14,10 +15,23 @@ from apscheduler.schedulers.background import BackgroundScheduler # type: ignore
 class Display(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.TRADE_SIZE = 0.04
+        self.ig_service = 0
         self.IGCache = {}
+        self.setupIGService()
         self.setupMainGUI()
         self.setupCandlestickChart()
         
+    def setupIGService(self):
+        # Configure service
+        ig_service = IGService(config.username, config.password, config.api_key, config.acc_type)
+
+        ig_service.create_session()
+
+        # Set IG service
+        self.ig_service = ig_service
+
+
     def setupMainGUI(self):
         self.setWindowTitle("Stock Market Trading Algorithm")
 
@@ -113,17 +127,12 @@ class Display(QMainWindow):
         self.mainLayout.addWidget(self.chartView)
 
     def loadIGData(self, epic, resolution, startDate, endDate):
-        # Configure service
-        ig_service = IGService(config.username, config.password, config.api_key, config.acc_type)
-
-        ig_service.create_session()
-
         try:
             response = self.IGCache[(epic, resolution, startDate, endDate)]
             print("Could find from cache")
         except:
             try:
-                response = ig_service.fetch_historical_prices_by_epic_and_date_range(epic, resolution, startDate.strftime("%Y-%m-%d %H:%M:%S"), endDate.strftime("%Y-%m-%d %H:%M:%S"))
+                response = self.ig_service.fetch_historical_prices_by_epic_and_date_range(epic, resolution, startDate.strftime("%Y-%m-%d %H:%M:%S"), endDate.strftime("%Y-%m-%d %H:%M:%S"))
             except Exception as error:
                 print(error)
                 return False
@@ -175,16 +184,20 @@ class Display(QMainWindow):
         self.yAxis.setRange(minPrice - yPadding, maxPrice + yPadding)
         self.yAxis.applyNiceNumbers()
 
-    def buySP500(self, ig_service, size):
-        resp = ig_service.create_open_position(
+    def buySP500(self, size):
+
+        # Choose direction based on sign of trade size
+        direc = "SELL" if size < 0 else "BUY"
+
+        resp = self.ig_service.create_open_position(
             currency_code='GBP',            # Currency being spent
-            direction='BUY',                # BUY or SELL
+            direction=direc,                # BUY or SELL
             epic="IX.D.SPTRD.DAILY.IP",     # Epic for the S&P 500
             order_type='MARKET',            # MARKET (immediate) or other types (LIMIT, etc.)
             expiry='DFB',                   # expiry; 'DFB' is usually for daily-fund / standard indices — check market docs
             force_open='false',             # whether to force open an additional position
             guaranteed_stop='false',        # if you want a guaranteed stop (costs extra)
-            size=size,                       # position size (units/lots) — check market details for meaning of '1.0'
+            size=abs(size),                       # position size (units/lots) — check market details for meaning of '1.0'
             level=None,
             limit_distance=None,
             limit_level=None,
@@ -206,7 +219,7 @@ class Display(QMainWindow):
         lastPrice = askPrices.iloc[-1]["Close"]
 
         # Returns the boolean logic comparison, True if increasing or False if decreasing
-        return lastPrice > firstPrice
+        return (lastPrice > firstPrice)
 
     def buying_loop(self):
         # Open trades.txt, allowing appending and reading of file
@@ -232,7 +245,18 @@ class Display(QMainWindow):
             # Append current timestamp to file
             trades_txt_append.write("\n" + str(now))
 
-            print("Bought S&P 500")
+            # Get price data
+            priceData = self.loadIGData("IX.D.SPTRD.DAILY.IP", "30Min", self.startDate, self.endDate)
+
+            if priceData:
+                # If the price increases, sell the stock
+                if self.analysePrice(priceData):
+                    print("SELL S&P 500")
+                    print(self.buySP500(-self.TRADE_SIZE))
+                else:
+                    # If the price decreases, buy the stock
+                    print("BUY S&P 500")
+                    print(self.buySP500(self.TRADE_SIZE))
         else:
             print("Couldn't buy - too recent")
 
@@ -261,11 +285,17 @@ if __name__ == "__main__":
     # Create instance of the main class
     app = QApplication(sys.argv)
     widget = Display()
+    
+    widget.buySP500(0.04)
 
-    # Schedule buying loop
-    scheduler = BackgroundScheduler()
-    scheduler.add_job(widget.buying_loop, 'cron', hour=12, minute=56)
-    scheduler.start()
+    trades_window = open_trades.OpenTradeWindow(widget.ig_service)
+    trades_window.resize(800, 600)
+    trades_window.show()
+
+    # # Schedule buying loop
+    # scheduler = BackgroundScheduler()
+    # scheduler.add_job(widget.buying_loop, 'cron', hour=18, minute=55)
+    # scheduler.start()
 
     # Handle display of widget 
     widget.resize(800, 600)
