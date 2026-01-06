@@ -5,17 +5,16 @@ from PySide6.QtCharts import *
 from PySide6.QtGui import *
 from datetime import datetime, timedelta, date
 from trading_ig import IGService
-from trading_ig.config import config
+from trading_ig_config import config
 import pprint
 import threading
 import time
 from apscheduler.schedulers.background import BackgroundScheduler # type: ignore
 
 class OpenTradeWindow(QMainWindow):
-    def __init__(self, ig_service):
+    def __init__(self):
         # Initialise
         super().__init__()
-        self.ig_service = ig_service
         self.setupGUI()
 
         # Begin thread to refresh table
@@ -76,7 +75,7 @@ class OpenTradeWindow(QMainWindow):
         self.positionsModel.removeRows(0, self.positionsModel.rowCount())
 
         # Get open positions
-        open_positions = self.ig_service.fetch_open_positions()
+        open_positions = config.ig_service.fetch_open_positions()
         pprint.pprint(open_positions)
 
         print(open_positions.columns)

@@ -5,8 +5,9 @@ from PySide6.QtCharts import *
 from PySide6.QtGui import *
 from datetime import datetime, timedelta, date
 from trading_ig import IGService
-from trading_ig.config import config
+from trading_ig_config import config
 import open_trades
+import settings
 import pprint
 import threading
 import time
@@ -15,22 +16,9 @@ from apscheduler.schedulers.background import BackgroundScheduler # type: ignore
 class Display(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.TRADE_SIZE = 0.04
-        self.ig_service = 0
         self.IGCache = {}
-        self.setupIGService()
         self.setupMainGUI()
         self.setupCandlestickChart()
-        
-    def setupIGService(self):
-        # Configure service
-        ig_service = IGService(config.username, config.password, config.api_key, config.acc_type)
-
-        ig_service.create_session()
-
-        # Set IG service
-        self.ig_service = ig_service
-
 
     def setupMainGUI(self):
         self.setWindowTitle("Stock Market Trading Algorithm")
@@ -132,7 +120,10 @@ class Display(QMainWindow):
             print("Could find from cache")
         except:
             try:
-                response = self.ig_service.fetch_historical_prices_by_epic_and_date_range(epic, resolution, startDate.strftime("%Y-%m-%d %H:%M:%S"), endDate.strftime("%Y-%m-%d %H:%M:%S"))
+                response = config.ig_service.fetch_historical_prices_by_epic_and_date_range(epic,
+                                                                                            resolution,
+                                                                                            startDate.strftime("%Y-%m-%d %H:%M:%S"),
+                                                                                            endDate.strftime("%Y-%m-%d %H:%M:%S"))
             except Exception as error:
                 print(error)
                 return False
@@ -189,7 +180,7 @@ class Display(QMainWindow):
         # Choose direction based on sign of trade size
         direc = "SELL" if size < 0 else "BUY"
 
-        resp = self.ig_service.create_open_position(
+        resp = config.ig_service.create_open_position(
             currency_code='GBP',            # Currency being spent
             direction=direc,                # BUY or SELL
             epic="IX.D.SPTRD.DAILY.IP",     # Epic for the S&P 500
@@ -252,11 +243,11 @@ class Display(QMainWindow):
                 # If the price increases, sell the stock
                 if self.analysePrice(priceData):
                     print("SELL S&P 500")
-                    print(self.buySP500(-self.TRADE_SIZE))
+                    print(self.buySP500(-config.TRADE_SIZE))
                 else:
                     # If the price decreases, buy the stock
                     print("BUY S&P 500")
-                    print(self.buySP500(self.TRADE_SIZE))
+                    print(self.buySP500(config.TRADE_SIZE))
         else:
             print("Couldn't buy - too recent")
 
@@ -282,24 +273,27 @@ class Display(QMainWindow):
             self.candlestickChart.clear()
 
 if __name__ == "__main__":
-    # Create instance of the main class
     app = QApplication(sys.argv)
-    widget = Display()
-    
-    widget.buySP500(0.04)
 
-    trades_window = open_trades.OpenTradeWindow(widget.ig_service)
+    # Create instance of the main class
+    widget = Display()
+    widget.resize(800, 600)
+    widget.show() 
+
+    # Create instance of settings window
+    settings_window = settings.settingsWindow()
+    settings_window.resize(800, 600)
+    settings_window.show()
+
+    # Create instance of open trades window
+    trades_window = open_trades.OpenTradeWindow()
     trades_window.resize(800, 600)
     trades_window.show()
 
-    # # Schedule buying loop
-    # scheduler = BackgroundScheduler()
-    # scheduler.add_job(widget.buying_loop, 'cron', hour=18, minute=55)
-    # scheduler.start()
-
-    # Handle display of widget 
-    widget.resize(800, 600)
-    widget.show() 
+    # Schedule buying loop
+    scheduler = BackgroundScheduler()
+    scheduler.add_job(widget.buying_loop, 'cron', hour=18, minute=55)
+    scheduler.start()
 
     # Handle closing the application
     sys.exit(app.exec())
