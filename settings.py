@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, date
 from trading_ig import IGService
 import trading_ig_config
 from apscheduler.schedulers.background import BackgroundScheduler # type: ignore
+import json
 
 class settingsWindow(QMainWindow):
     def __init__(self):
@@ -29,10 +30,14 @@ class settingsWindow(QMainWindow):
         # Create input for trade size
         self.size_input = QDoubleSpinBox()
 
+        # Load preferences json file
+        with open("preferences.json", "r") as f:
+            preferences = json.load(f)
+
         self.size_input.setDecimals(2)        # Number of decimal places
         self.size_input.setRange(0.04, 1.0)   # Min / max
         self.size_input.setSingleStep(0.01)   # Arrow step
-        self.size_input.setValue(0.04)        # Default value
+        self.size_input.setValue(preferences["trade_size"]) # Default value
 
         # API details inputs
         self.api_label = QLabel("API details:")
@@ -81,11 +86,14 @@ class settingsWindow(QMainWindow):
 
     def saveSettings(self):
         # Updates ig service and trade size in trading_ig_config
-        print(trading_ig_config.updateIGService(self.username_input.text(),
-                                                self.password_input.text(),
-                                                self.api_key_input.text(),
-                                                self.acc_type_input.text()))
+
+        if (self.username_input.text() + self.password_input.text() + self.api_key_input.text() + self.acc_type_input.text()) != "":
+            print(trading_ig_config.updateIGService(self.username_input.text(),
+                                                    self.password_input.text(),
+                                                    self.api_key_input.text(),
+                                                    self.acc_type_input.text()))
         
         trading_ig_config.updateTradeSize(self.size_input.value())
+        print(trading_ig_config.config.TRADE_SIZE)
 
 

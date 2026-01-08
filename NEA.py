@@ -188,7 +188,7 @@ class Display(QMainWindow):
             expiry='DFB',                   # expiry; 'DFB' is usually for daily-fund / standard indices — check market docs
             force_open='false',             # whether to force open an additional position
             guaranteed_stop='false',        # if you want a guaranteed stop (costs extra)
-            size=abs(size),                       # position size (units/lots) — check market details for meaning of '1.0'
+            size=abs(size),                 # position size (units/lots) — check market details for meaning of '1.0'
             level=None,
             limit_distance=None,
             limit_level=None,
@@ -213,6 +213,8 @@ class Display(QMainWindow):
         return (lastPrice > firstPrice)
 
     def buying_loop(self):
+        print("Buying loop ran")
+
         # Open trades.txt, allowing appending and reading of file
         trades_txt_read = open("./trades.txt", "r")
         trades_txt_append = open("./trades.txt", "a")
@@ -297,4 +299,3 @@ if __name__ == "__main__":
 
     # Handle closing the application
     sys.exit(app.exec())
-

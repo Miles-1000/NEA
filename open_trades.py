@@ -10,6 +10,7 @@ import pprint
 import threading
 import time
 from apscheduler.schedulers.background import BackgroundScheduler # type: ignore
+import pandas
 
 class OpenTradeWindow(QMainWindow):
     def __init__(self):
@@ -74,9 +75,12 @@ class OpenTradeWindow(QMainWindow):
         # Remove existing trades from table
         self.positionsModel.removeRows(0, self.positionsModel.rowCount())
 
-        # Get open positions
-        open_positions = config.ig_service.fetch_open_positions()
-        pprint.pprint(open_positions)
+        try:
+            # Get open positions
+            open_positions = config.ig_service.fetch_open_positions()
+            pprint.pprint(open_positions)
+        except:
+            open_positions = pandas.DataFrame()
 
         print(open_positions.columns)
  
@@ -126,6 +130,7 @@ class OpenTradeWindow(QMainWindow):
             time.sleep(sleep_time) 
 
             # Populate trade table
+            print("Refreshing trade table")
             self.populateTradeTable()
 
             
